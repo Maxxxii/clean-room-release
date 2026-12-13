@@ -1,0 +1,37 @@
+# Copy this workflow (and clean-room.sh + scripts/) into your repo, then add a release-guard.conf.
+name: release-guard
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  secrets:
+    name: No secrets in git history
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # safe.directory: the container user differs from the checkout owner, which git would otherwise refuse.
+      - run: >-
+          docker run --rm -v "$PWD:/repo"
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0='*'
+          ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --verbose
+
+  clean-room:
+    name: Clean build, smoke test, upgrade
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: ./clean-room.sh . HEAD~1
+
+  # Only for this repo: proves the checks really fail on an undeclared dependency and a stale file.
+  self-test:
+    name: Demo scenarios
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./demo.sh
